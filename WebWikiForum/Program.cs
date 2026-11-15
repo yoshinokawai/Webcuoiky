@@ -7,7 +7,14 @@ using Microsoft.Extensions.Options;
 using WebWikiForum;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 
+AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
+
 var builder = WebApplication.CreateBuilder(args);
+var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+if (string.IsNullOrWhiteSpace(connectionString))
+{
+    throw new InvalidOperationException("Connection string 'DefaultConnection' is not configured.");
+}
 
 // Add services to the container.
 builder.Services.AddLocalization(options => options.ResourcesPath = "Resources");
@@ -21,8 +28,8 @@ builder.Services.AddControllersWithViews()
 
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
 {
-    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection"));
-    // Tắt cảnh báo Model thay đổi để tránh lỗi khi chạy trên Somee sau khi đã update SQL thủ công
+    options.UseNpgsql(connectionString);
+    // Keep existing behavior when the runtime model differs from the applied schema.
     options.ConfigureWarnings(w => w.Ignore(RelationalEventId.PendingModelChangesWarning));
 });
 
@@ -65,7 +72,7 @@ using (var scope = app.Services.CreateScope())
         {
             foreach (var admin in adminSection)
             {
-                if (!db.Users.Any(u => u.Username == admin.Username))
+                if (!db.Users.Any(u => u.Username.ToLower() == admin.Username.ToLower()))
                 {
                     db.Users.Add(new WebWikiForum.Models.User
                     {
@@ -79,7 +86,7 @@ using (var scope = app.Services.CreateScope())
                 else
                 {
                     // Promote existing account to Admin
-                    var existing = db.Users.First(u => u.Username == admin.Username);
+                    var existing = db.Users.First(u => u.Username.ToLower() == admin.Username.ToLower());
                     if (existing.Role != "Admin")
                     {
                         existing.Role = "Admin";
@@ -134,7 +141,7 @@ using (var scope = app.Services.CreateScope())
     }
     catch (Exception ex)
     {
-        Console.WriteLine($"Seed warning: {ex.Message}");
+        Console.WriteLine($"Seed warning: {ex}");
     }
 }
 

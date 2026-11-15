@@ -198,7 +198,9 @@ namespace WebWikiForum.Controllers
 
             if (!string.IsNullOrEmpty(searchTerm))
             {
-                agencies = agencies.Where(a => a.Name.Contains(searchTerm) || a.Description.Contains(searchTerm));
+                agencies = agencies.Where(a =>
+                    EF.Functions.ILike(a.Name, $"%{searchTerm}%") ||
+                    EF.Functions.ILike(a.Description ?? string.Empty, $"%{searchTerm}%"));
             }
 
             if (!string.IsNullOrEmpty(region) && region != "all")
@@ -208,7 +210,7 @@ namespace WebWikiForum.Controllers
 
             if (!string.IsNullOrEmpty(focus) && focus != "all")
             {
-                agencies = agencies.Where(a => a.Focus.Contains(focus));
+                agencies = agencies.Where(a => EF.Functions.ILike(a.Focus ?? string.Empty, $"%{focus}%"));
             }
 
             ViewData["SearchTerm"] = searchTerm;
@@ -224,7 +226,9 @@ namespace WebWikiForum.Controllers
 
             if (!string.IsNullOrEmpty(searchTerm))
             {
-                vtubers = vtubers.Where(v => v.Name.Contains(searchTerm) || v.Lore.Contains(searchTerm));
+                vtubers = vtubers.Where(v =>
+                    EF.Functions.ILike(v.Name, $"%{searchTerm}%") ||
+                    EF.Functions.ILike(v.Lore ?? string.Empty, $"%{searchTerm}%"));
             }
 
             if (!string.IsNullOrEmpty(region) && region != "all")
@@ -234,12 +238,12 @@ namespace WebWikiForum.Controllers
 
             if (!string.IsNullOrEmpty(language) && language != "all")
             {
-                vtubers = vtubers.Where(v => v.Language.Contains(language));
+                vtubers = vtubers.Where(v => EF.Functions.ILike(v.Language ?? string.Empty, $"%{language}%"));
             }
 
             if (!string.IsNullOrEmpty(tag))
             {
-                vtubers = vtubers.Where(v => v.Tags.Contains(tag));
+                vtubers = vtubers.Where(v => EF.Functions.ILike(v.Tags ?? string.Empty, $"%{tag}%"));
             }
 
             ViewData["SearchTerm"] = searchTerm;
@@ -727,11 +731,10 @@ namespace WebWikiForum.Controllers
         {
             if (string.IsNullOrEmpty(query)) return Json(new List<object>());
 
-            var queryLower = query.ToLower();
-
             var vtubers = await _context.Vtubers
                 .Include(v => v.Agency)
-                .Where(v => v.Name.Contains(queryLower) || (v.Agency != null && v.Agency.Name.Contains(queryLower)))
+                .Where(v => EF.Functions.ILike(v.Name, $"%{query}%") ||
+                    (v.Agency != null && EF.Functions.ILike(v.Agency.Name, $"%{query}%")))
                 .OrderBy(v => v.Name)
                 .Take(5)
                 .Select(v => new {
@@ -744,7 +747,7 @@ namespace WebWikiForum.Controllers
                 .ToListAsync();
 
             var agencies = await _context.Agencies
-                .Where(a => a.Name.Contains(queryLower))
+                .Where(a => EF.Functions.ILike(a.Name, $"%{query}%"))
                 .OrderBy(a => a.Name)
                 .Take(3)
                 .Select(a => new {
