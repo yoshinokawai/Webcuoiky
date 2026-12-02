@@ -55,7 +55,7 @@
 
             <!-- Phải: Các trường biểu mẫu -->
             <div class="md:col-span-8 bg-white dark:bg-surface-dark rounded-3xl border border-slate-200 dark:border-slate-800 p-8 shadow-sm space-y-6">
-                <div asp-validation-summary="ModelOnly" class="text-red-500 text-sm mb-4"></div>
+                <div asp-validation-summary="All" class="text-red-500 text-sm mb-4"></div>
 
                 <div class="grid grid-cols-1 gap-6">
                     <div>
@@ -75,10 +75,12 @@
                                 <option value="Indonesia">@Localizer["Region_Indonesia"]</option>
                                 <option value="Global">@Localizer["Region_Global"]</option>
                             </select>
+                            <span asp-validation-for="Region" class="text-red-500 text-xs mt-1 block"></span>
                         </div>
                         <div>
                             <label asp-for="Focus" class="block text-xs font-black text-slate-400 uppercase tracking-widest mb-2">@Localizer["Wiki_Label_Focus"]</label>
                             <input asp-for="Focus" class="w-full px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition-all font-bold" placeholder="@Localizer["Wiki_Placeholder_Agency_Focus"]" />
+                            <span asp-validation-for="Focus" class="text-red-500 text-xs mt-1 block"></span>
                         </div>
                     </div>
 
@@ -98,18 +100,22 @@
                             <div>
                                 <label asp-for="WebsiteUrl" class="block text-xs font-bold text-slate-500 mb-1">@Localizer["Wiki_Label_Website"]</label>
                                 <input asp-for="WebsiteUrl" type="url" class="w-full px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition-all text-sm" placeholder="https://" />
+                                <span asp-validation-for="WebsiteUrl" class="text-red-500 text-xs mt-1 block"></span>
                             </div>
                             <div>
                                 <label asp-for="YoutubeUrl" class="block text-xs font-bold text-slate-500 mb-1">@Localizer["Wiki_Label_Youtube"]</label>
                                 <input asp-for="YoutubeUrl" type="url" class="w-full px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition-all text-sm" placeholder="https://youtube.com/..." />
+                                <span asp-validation-for="YoutubeUrl" class="text-red-500 text-xs mt-1 block"></span>
                             </div>
                             <div>
                                 <label asp-for="TwitterUrl" class="block text-xs font-bold text-slate-500 mb-1">@Localizer["Wiki_Label_Twitter"]</label>
                                 <input asp-for="TwitterUrl" type="url" class="w-full px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition-all text-sm" placeholder="https://twitter.com/..." />
+                                <span asp-validation-for="TwitterUrl" class="text-red-500 text-xs mt-1 block"></span>
                             </div>
                             <div>
                                 <label asp-for="IntroVideoUrl" class="block text-xs font-bold text-slate-500 mb-1">@Localizer["Wiki_Label_IntroVideo"]</label>
                                 <input asp-for="IntroVideoUrl" type="url" class="w-full px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition-all text-sm" placeholder="https://youtube.com/watch?v=..." />
+                                <span asp-validation-for="IntroVideoUrl" class="text-red-500 text-xs mt-1 block"></span>
                             </div>
                         </div>
                     </div>

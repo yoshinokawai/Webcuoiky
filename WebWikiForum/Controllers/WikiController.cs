@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using WebWikiForum.Data;
 using WebWikiForum.Services;
 using WebWikiForum.ViewModels;
@@ -16,12 +17,14 @@ namespace WebWikiForum.Controllers
         private readonly ApplicationDbContext _context;
         private readonly IFileService _fileService;
         private readonly IActivityService _activityService;
+        private readonly ILogger<WikiController> _logger;
 
-        public WikiController(ApplicationDbContext context, IFileService fileService, IActivityService activityService)
+        public WikiController(ApplicationDbContext context, IFileService fileService, IActivityService activityService, ILogger<WikiController> logger)
         {
             _context = context;
             _fileService = fileService;
             _activityService = activityService;
+            _logger = logger;
         }
 
         [HttpGet]
@@ -84,6 +87,11 @@ namespace WebWikiForum.Controllers
 
                     TempData["SuccessMessage"] = "Event/News added successfully!";
                     return RedirectToAction("VirtualEvents");
+                }
+                catch (DbUpdateException ex)
+                {
+                    _logger.LogError(ex, "Database error while creating news/event {Title}", model.Title);
+                    ModelState.AddModelError("", "Không thể lưu tin tức/sự kiện vào cơ sở dữ liệu. Vui lòng thử lại.");
                 }
                 catch (Exception ex)
                 {
@@ -155,6 +163,11 @@ namespace WebWikiForum.Controllers
                     TempData["SuccessMessage"] = "Event updated successfully!";
                     return RedirectToAction("VirtualEvents");
                 }
+                catch (DbUpdateException ex)
+                {
+                    _logger.LogError(ex, "Database error while updating news/event {NewsId}", id);
+                    ModelState.AddModelError("", "Không thể cập nhật tin tức/sự kiện vào cơ sở dữ liệu. Vui lòng thử lại.");
+                }
                 catch (Exception ex)
                 {
                     ModelState.AddModelError("", "Error: " + ex.Message);
@@ -184,6 +197,11 @@ namespace WebWikiForum.Controllers
                 _context.News.Remove(news);
                 await _context.SaveChangesAsync();
                 TempData["SuccessMessage"] = "Event deleted.";
+            }
+            catch (DbUpdateException ex)
+            {
+                _logger.LogError(ex, "Database error while deleting news/event {NewsId}", id);
+                TempData["ErrorMessage"] = "Không thể xóa tin tức/sự kiện do lỗi cơ sở dữ liệu.";
             }
             catch (Exception ex)
             {
@@ -329,6 +347,11 @@ namespace WebWikiForum.Controllers
                     TempData["SuccessMessage"] = $"VTuber '{vtuber.Name}' has been created successfully!";
                     return RedirectToAction("Dashboard", "Admin");
                 }
+                catch (DbUpdateException ex)
+                {
+                    _logger.LogError(ex, "Database error while creating VTuber {Name}", model.Name);
+                    ModelState.AddModelError("", "Không thể lưu VTuber vào cơ sở dữ liệu. Kiểm tra Agency đã chọn và thử lại.");
+                }
                 catch (Exception ex)
                 {
                     ModelState.AddModelError("", $"Error saving VTuber: {ex.InnerException?.Message ?? ex.Message}");
@@ -422,6 +445,11 @@ namespace WebWikiForum.Controllers
                     TempData["SuccessMessage"] = $"Agency '{agency.Name}' updated successfully!";
                     return RedirectToAction("AgencyDetails", new { id = agency.Id });
                 }
+                catch (DbUpdateException ex)
+                {
+                    _logger.LogError(ex, "Database error while updating agency {AgencyId}", id);
+                    ModelState.AddModelError("", "Không thể cập nhật agency vào cơ sở dữ liệu. Vui lòng thử lại.");
+                }
                 catch (Exception ex)
                 {
                     ModelState.AddModelError("", $"Error updating Agency: {ex.Message}");
@@ -444,6 +472,15 @@ namespace WebWikiForum.Controllers
         [HttpPost]
         public async Task<IActionResult> CreateAgency(AgencyViewModel model, IFormFile logoFile, IFormFile? coverImageFile)
         {
+            if (!ModelState.IsValid)
+            {
+                var validationErrors = ModelState
+                    .Where(entry => entry.Value?.Errors.Count > 0)
+                    .SelectMany(entry => entry.Value!.Errors.Select(error => $"{entry.Key}: {error.ErrorMessage}"))
+                    .ToArray();
+                _logger.LogWarning("CreateAgency validation failed: {ValidationErrors}", string.Join("; ", validationErrors));
+            }
+
             if (ModelState.IsValid)
             {
                 try
@@ -487,6 +524,11 @@ namespace WebWikiForum.Controllers
                     TempData["SuccessMessage"] = $"Agency '{agency.Name}' has been created successfully!";
                     return RedirectToAction("Agencies");
                 }
+                catch (DbUpdateException ex)
+                {
+                    _logger.LogError(ex, "Database error while creating agency {Name}", model.Name);
+                    ModelState.AddModelError("", "Không thể lưu agency vào cơ sở dữ liệu. Vui lòng thử lại.");
+                }
                 catch (Exception ex)
                 {
                     ModelState.AddModelError("", $"Error saving Agency: {ex.InnerException?.Message ?? ex.Message}");
@@ -522,6 +564,9 @@ namespace WebWikiForum.Controllers
 
                 await _activityService.LogActivityAsync(agency.Name, agency.Description, "Article", "Deleted", User.Identity?.Name ?? "Admin", "/Wiki/Agencies", "Agency Deleted");
                 TempData["SuccessMessage"] = $"Agency '{agency.Name}' deleted.";
+            } catch (DbUpdateException ex) {
+                _logger.LogError(ex, "Database error while deleting agency {AgencyId}", id);
+                TempData["ErrorMessage"] = "Không thể xóa agency do lỗi cơ sở dữ liệu.";
             } catch (Exception ex) {
                 TempData["ErrorMessage"] = "Error deleting: " + ex.Message;
             }
@@ -550,6 +595,11 @@ namespace WebWikiForum.Controllers
                 _context.Vtubers.Remove(vtuber);
                 await _context.SaveChangesAsync();
                 TempData["SuccessMessage"] = $"VTuber '{vtuber.Name}' has been deleted.";
+            }
+            catch (DbUpdateException ex)
+            {
+                _logger.LogError(ex, "Database error while deleting VTuber {VtuberId}", id);
+                TempData["ErrorMessage"] = "Không thể xóa VTuber do lỗi cơ sở dữ liệu.";
             }
             catch (Exception ex)
             {
@@ -679,6 +729,11 @@ namespace WebWikiForum.Controllers
                     TempData["SuccessMessage"] = $"VTuber '{vtuber.Name}' updated successfully!";
                     return RedirectToAction("Dashboard", "Admin");
                 }
+                catch (DbUpdateException ex)
+                {
+                    _logger.LogError(ex, "Database error while updating VTuber {VtuberId}", id);
+                    ModelState.AddModelError("", "Không thể cập nhật VTuber vào cơ sở dữ liệu. Kiểm tra Agency đã chọn và thử lại.");
+                }
                 catch (Exception ex)
                 {
                     ModelState.AddModelError("", $"Error updating VTuber: {ex.Message}");
@@ -710,9 +765,9 @@ namespace WebWikiForum.Controllers
                 _context.Update(vtuber);
                 await _context.SaveChangesAsync();
             }
-            catch (Exception)
+            catch (DbUpdateException ex)
             {
-                // Im lặng nếu cập nhật view count thất bại để không cản người dùng
+                _logger.LogWarning(ex, "Could not update view count for VTuber {VtuberId}", id);
             }
             
             return View(vtuber);
@@ -798,6 +853,11 @@ namespace WebWikiForum.Controllers
                     await _context.SaveChangesAsync();
 
                     return Json(new { success = true, id = agency.Id, name = agency.Name });
+                }
+                catch (DbUpdateException ex)
+                {
+                    _logger.LogError(ex, "Database error while creating agency through API");
+                    return StatusCode(500, new { success = false, message = "Không thể lưu agency vào cơ sở dữ liệu." });
                 }
                 catch (Exception ex)
                 {

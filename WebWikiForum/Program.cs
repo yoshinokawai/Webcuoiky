@@ -13,7 +13,8 @@ var builder = WebApplication.CreateBuilder(args);
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
 if (string.IsNullOrWhiteSpace(connectionString))
 {
-    throw new InvalidOperationException("Connection string 'DefaultConnection' is not configured.");
+    throw new InvalidOperationException(
+        "Connection string chưa cấu hình. Hãy thiết lập ConnectionStrings:DefaultConnection để kết nối PostgreSQL.");
 }
 
 // Add services to the container.
@@ -56,6 +57,19 @@ using (var scope = app.Services.CreateScope())
     try
     {
         db.Database.Migrate(); // Ensure DB is up to date
+        Console.WriteLine("[DB] Migrations applied OK.");
+        await SyncPostgresSequencesAsync(db);
+    }
+    catch (Exception ex)
+    {
+        const string message =
+            "Không kết nối được PostgreSQL hoặc không thể áp dụng migration. Hãy kiểm tra PostgreSQL đang chạy, database và ConnectionStrings:DefaultConnection.";
+        app.Logger.LogCritical(ex, "{DatabaseError}", message);
+        throw new InvalidOperationException(message, ex);
+    }
+
+    try
+    {
         if (!db.Agencies.Any())
         {
             db.Agencies.AddRange(
@@ -143,6 +157,29 @@ using (var scope = app.Services.CreateScope())
     {
         Console.WriteLine($"Seed warning: {ex}");
     }
+}
+
+static async Task SyncPostgresSequencesAsync(ApplicationDbContext db)
+{
+    var tableNames = new[]
+    {
+        "Vtubers", "Agencies", "Users", "News", "Discussions", "DiscussionReplies",
+        "Activities", "DiscussionLikes", "ChatMessages", "EditorAssignments", "Donations"
+    };
+
+    foreach (var tableName in tableNames)
+    {
+        var sql = $"""
+            SELECT setval(
+                pg_get_serial_sequence('"{tableName}"', 'Id'),
+                COALESCE(MAX("Id"), 1),
+                MAX("Id") IS NOT NULL)
+            FROM "{tableName}";
+            """;
+        await db.Database.ExecuteSqlRawAsync(sql);
+    }
+
+    Console.WriteLine("[DB] Identity sequences synced.");
 }
 
 // Helper: same hash algorithm as AccountController
