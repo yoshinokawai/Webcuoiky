@@ -7,7 +7,15 @@ using Microsoft.Extensions.Options;
 using WebWikiForum;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 
+AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
+
 var builder = WebApplication.CreateBuilder(args);
+var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+if (string.IsNullOrWhiteSpace(connectionString))
+{
+    throw new InvalidOperationException(
+        "Connection string chưa cấu hình. Hãy thiết lập ConnectionStrings:DefaultConnection để kết nối PostgreSQL.");
+}
 
 // Add services to the container.
 builder.Services.AddLocalization(options => options.ResourcesPath = "Resources");
@@ -21,8 +29,8 @@ builder.Services.AddControllersWithViews()
 
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
 {
-    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection"));
-    // Tắt cảnh báo Model thay đổi để tránh lỗi khi chạy trên Somee sau khi đã update SQL thủ công
+    options.UseNpgsql(connectionString);
+    // Keep existing behavior when the runtime model differs from the applied schema.
     options.ConfigureWarnings(w => w.Ignore(RelationalEventId.PendingModelChangesWarning));
 });
 
@@ -49,6 +57,19 @@ using (var scope = app.Services.CreateScope())
     try
     {
         db.Database.Migrate(); // Ensure DB is up to date
+        Console.WriteLine("[DB] Migrations applied OK.");
+        await SyncPostgresSequencesAsync(db);
+    }
+    catch (Exception ex)
+    {
+        const string message =
+            "Không kết nối được PostgreSQL hoặc không thể áp dụng migration. Hãy kiểm tra PostgreSQL đang chạy, database và ConnectionStrings:DefaultConnection.";
+        app.Logger.LogCritical(ex, "{DatabaseError}", message);
+        throw new InvalidOperationException(message, ex);
+    }
+
+    try
+    {
         if (!db.Agencies.Any())
         {
             db.Agencies.AddRange(
@@ -65,7 +86,7 @@ using (var scope = app.Services.CreateScope())
         {
             foreach (var admin in adminSection)
             {
-                if (!db.Users.Any(u => u.Username == admin.Username))
+                if (!db.Users.Any(u => u.Username.ToLower() == admin.Username.ToLower()))
                 {
                     db.Users.Add(new WebWikiForum.Models.User
                     {
@@ -79,7 +100,7 @@ using (var scope = app.Services.CreateScope())
                 else
                 {
                     // Promote existing account to Admin
-                    var existing = db.Users.First(u => u.Username == admin.Username);
+                    var existing = db.Users.First(u => u.Username.ToLower() == admin.Username.ToLower());
                     if (existing.Role != "Admin")
                     {
                         existing.Role = "Admin";
@@ -134,8 +155,31 @@ using (var scope = app.Services.CreateScope())
     }
     catch (Exception ex)
     {
-        Console.WriteLine($"Seed warning: {ex.Message}");
+        Console.WriteLine($"Seed warning: {ex}");
     }
+}
+
+static async Task SyncPostgresSequencesAsync(ApplicationDbContext db)
+{
+    var tableNames = new[]
+    {
+        "Vtubers", "Agencies", "Users", "News", "Discussions", "DiscussionReplies",
+        "Activities", "DiscussionLikes", "ChatMessages", "EditorAssignments", "Donations"
+    };
+
+    foreach (var tableName in tableNames)
+    {
+        var sql = $"""
+            SELECT setval(
+                pg_get_serial_sequence('"{tableName}"', 'Id'),
+                COALESCE(MAX("Id"), 1),
+                MAX("Id") IS NOT NULL)
+            FROM "{tableName}";
+            """;
+        await db.Database.ExecuteSqlRawAsync(sql);
+    }
+
+    Console.WriteLine("[DB] Identity sequences synced.");
 }
 
 // Helper: same hash algorithm as AccountController
@@ -169,6 +213,7 @@ app.UseRequestLocalization(localizationOptions);
 app.UseAuthentication();
 app.UseAuthorization();
 
+app.UseStaticFiles();
 app.MapStaticAssets();
 
 app.MapControllerRoute(

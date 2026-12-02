@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using WebWikiForum.Data;
 using WebWikiForum.Models;
 using WebWikiForum.ViewModels;
@@ -16,12 +17,14 @@ namespace WebWikiForum.Controllers
         private readonly ApplicationDbContext _context;
         private readonly IActivityService _activityService;
         private readonly IConfiguration _configuration;
+        private readonly ILogger<ForumController> _logger;
 
-        public ForumController(ApplicationDbContext context, IActivityService activityService, IConfiguration configuration)
+        public ForumController(ApplicationDbContext context, IActivityService activityService, IConfiguration configuration, ILogger<ForumController> logger)
         {
             _context = context;
             _activityService = activityService;
             _configuration = configuration;
+            _logger = logger;
         }
 
         private async Task<Dictionary<string, string?>> _GetAuthorAvatars(IEnumerable<string> usernames)
@@ -207,7 +210,16 @@ namespace WebWikiForum.Controllers
                 model.LastReplyDate = DateTime.Now;
                 
                 _context.Discussions.Add(model);
-                await _context.SaveChangesAsync();
+                try
+                {
+                    await _context.SaveChangesAsync();
+                }
+                catch (DbUpdateException ex)
+                {
+                    _logger.LogError(ex, "Database error while creating forum discussion {Title}", model.Title);
+                    ModelState.AddModelError("", "Không thể tạo chủ đề do lỗi cơ sở dữ liệu. Vui lòng thử lại.");
+                    return View(model);
+                }
 
                 await _activityService.LogActivityAsync(model.Title, model.Content, "Community", "Created", model.Author, $"/Forum/Topic/{model.Id}", "New Discussion");
                 
@@ -247,7 +259,16 @@ namespace WebWikiForum.Controllers
 
             _context.DiscussionReplies.Add(reply);
             _context.Update(discussion);
-            await _context.SaveChangesAsync();
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateException ex)
+            {
+                _logger.LogError(ex, "Database error while posting reply to discussion {DiscussionId}", discussionId);
+                TempData["ErrorMessage"] = "Không thể gửi bình luận do lỗi cơ sở dữ liệu. Vui lòng thử lại.";
+                return RedirectToAction("Topic", new { id = discussionId });
+            }
 
             await _activityService.LogActivityAsync($"Reply to: {discussion.Title}", content, "Community", "Commented", User.Identity?.Name ?? "Anonymous", $"/Forum/Topic/{discussionId}", "New Comment");
 
@@ -281,12 +302,20 @@ namespace WebWikiForum.Controllers
                 isLiked = false;
             }
 
-            await _context.SaveChangesAsync();
-            
-            // Đồng bộ LikeCount cho chắc chắn
-            discussion.LikeCount = await _context.DiscussionLikes.CountAsync(l => l.DiscussionId == id);
-            _context.Update(discussion);
-            await _context.SaveChangesAsync();
+            try
+            {
+                await _context.SaveChangesAsync();
+
+                // Đồng bộ LikeCount cho chắc chắn
+                discussion.LikeCount = await _context.DiscussionLikes.CountAsync(l => l.DiscussionId == id);
+                _context.Update(discussion);
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateException ex)
+            {
+                _logger.LogError(ex, "Database error while toggling like for discussion {DiscussionId}", id);
+                return StatusCode(500, new { success = false, message = "Không thể cập nhật lượt thích do lỗi cơ sở dữ liệu." });
+            }
 
             return Json(new { success = true, likeCount = discussion.LikeCount, isLiked = isLiked });
         }
@@ -316,12 +345,20 @@ namespace WebWikiForum.Controllers
                 isLiked = false;
             }
 
-            await _context.SaveChangesAsync();
+            try
+            {
+                await _context.SaveChangesAsync();
 
-            // Đồng bộ LikeCount cho chắc chắn
-            reply.LikeCount = await _context.DiscussionLikes.CountAsync(l => l.ReplyId == id);
-            _context.Update(reply);
-            await _context.SaveChangesAsync();
+                // Đồng bộ LikeCount cho chắc chắn
+                reply.LikeCount = await _context.DiscussionLikes.CountAsync(l => l.ReplyId == id);
+                _context.Update(reply);
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateException ex)
+            {
+                _logger.LogError(ex, "Database error while toggling like for reply {ReplyId}", id);
+                return StatusCode(500, new { success = false, message = "Không thể cập nhật lượt thích do lỗi cơ sở dữ liệu." });
+            }
 
             return Json(new { success = true, likeCount = reply.LikeCount, isLiked = isLiked });
         }
@@ -377,7 +414,16 @@ namespace WebWikiForum.Controllers
                 discussion.UpdatedAt = DateTime.Now;
 
                 _context.Update(discussion);
-                await _context.SaveChangesAsync();
+                try
+                {
+                    await _context.SaveChangesAsync();
+                }
+                catch (DbUpdateException ex)
+                {
+                    _logger.LogError(ex, "Database error while updating discussion {DiscussionId}", model.Id);
+                    ModelState.AddModelError("", "Không thể cập nhật chủ đề do lỗi cơ sở dữ liệu. Vui lòng thử lại.");
+                    return View(model);
+                }
                 return RedirectToAction("Topic", new { id = discussion.Id });
             }
             return View(model);
@@ -403,7 +449,15 @@ namespace WebWikiForum.Controllers
             }
 
             _context.Discussions.Remove(discussion);
-            await _context.SaveChangesAsync();
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateException ex)
+            {
+                _logger.LogError(ex, "Database error while deleting discussion {DiscussionId}", id);
+                TempData["ErrorMessage"] = "Không thể xóa chủ đề do lỗi cơ sở dữ liệu.";
+            }
             return RedirectToAction("Community");
         }
 
@@ -426,7 +480,15 @@ namespace WebWikiForum.Controllers
             }
 
             discussion.IsPinned = !discussion.IsPinned;
-            await _context.SaveChangesAsync();
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateException ex)
+            {
+                _logger.LogError(ex, "Database error while changing pin status for discussion {DiscussionId}", id);
+                TempData["ErrorMessage"] = "Không thể cập nhật trạng thái ghim do lỗi cơ sở dữ liệu.";
+            }
             return RedirectToAction("Topic", new { id = id });
         }
 
@@ -449,7 +511,15 @@ namespace WebWikiForum.Controllers
             }
 
             discussion.IsLocked = !discussion.IsLocked;
-            await _context.SaveChangesAsync();
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateException ex)
+            {
+                _logger.LogError(ex, "Database error while changing lock status for discussion {DiscussionId}", id);
+                TempData["ErrorMessage"] = "Không thể cập nhật trạng thái khóa do lỗi cơ sở dữ liệu.";
+            }
             return RedirectToAction("Topic", new { id = id });
         }
 
@@ -478,7 +548,15 @@ namespace WebWikiForum.Controllers
 
             reply.Content = content;
             _context.Update(reply);
-            await _context.SaveChangesAsync();
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateException ex)
+            {
+                _logger.LogError(ex, "Database error while updating reply {ReplyId}", id);
+                return StatusCode(500, new { success = false, message = "Không thể cập nhật bình luận do lỗi cơ sở dữ liệu." });
+            }
 
             return Json(new { success = true, content = reply.Content });
         }
@@ -511,7 +589,15 @@ namespace WebWikiForum.Controllers
             }
 
             _context.DiscussionReplies.Remove(reply);
-            await _context.SaveChangesAsync();
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateException ex)
+            {
+                _logger.LogError(ex, "Database error while deleting reply {ReplyId}", id);
+                TempData["ErrorMessage"] = "Không thể xóa bình luận do lỗi cơ sở dữ liệu.";
+            }
             
             return RedirectToAction("Topic", new { id = discussionId });
         }

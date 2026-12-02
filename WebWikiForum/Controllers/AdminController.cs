@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Collections.Generic;
@@ -19,11 +20,13 @@ namespace WebWikiForum.Controllers
     {
         private readonly ApplicationDbContext _context;
         private readonly IFileService _fileService;
+        private readonly ILogger<AdminController> _logger;
 
-        public AdminController(ApplicationDbContext context, IFileService fileService)
+        public AdminController(ApplicationDbContext context, IFileService fileService, ILogger<AdminController> logger)
         {
             _context = context;
             _fileService = fileService;
+            _logger = logger;
         }
 
 
@@ -108,7 +111,16 @@ namespace WebWikiForum.Controllers
                 _context.EditorAssignments.RemoveRange(assignments);
             }
 
-            await _context.SaveChangesAsync();
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateException ex)
+            {
+                _logger.LogError(ex, "Database error while assigning role {Role} to user {UserId}", role, userId);
+                TempData["ErrorMessage"] = "Không thể cập nhật quyền người dùng do lỗi cơ sở dữ liệu.";
+                return RedirectToAction(nameof(Dashboard));
+            }
             TempData["SuccessMessage"] = $"Đã đổi role của {user.Username} thành {role}.";
             return RedirectToAction(nameof(Dashboard));
         }
@@ -147,7 +159,16 @@ namespace WebWikiForum.Controllers
                 AssignedAt        = DateTime.UtcNow,
                 AssignedByAdminId = currentAdminId
             });
-            await _context.SaveChangesAsync();
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateException ex)
+            {
+                _logger.LogError(ex, "Database error while assigning discussion {DiscussionId} to editor {EditorUserId}", discussionId, editorUserId);
+                TempData["ErrorMessage"] = "Không thể giao bài cho Editor do lỗi cơ sở dữ liệu.";
+                return RedirectToAction(nameof(Dashboard));
+            }
             TempData["SuccessMessage"] = $"Đã giao bài '{discussion.Title}' cho {editor.Username}.";
             return RedirectToAction(nameof(Dashboard));
         }
@@ -164,7 +185,16 @@ namespace WebWikiForum.Controllers
             if (assignment == null) return NotFound();
 
             _context.EditorAssignments.Remove(assignment);
-            await _context.SaveChangesAsync();
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateException ex)
+            {
+                _logger.LogError(ex, "Database error while removing editor assignment {AssignmentId}", assignmentId);
+                TempData["ErrorMessage"] = "Không thể xóa phân công do lỗi cơ sở dữ liệu.";
+                return RedirectToAction(nameof(Dashboard));
+            }
             TempData["SuccessMessage"] = $"Đã xóa phân công bài '{assignment.Discussion.Title}' khỏi {assignment.Editor.Username}.";
             return RedirectToAction(nameof(Dashboard));
         }
@@ -182,7 +212,15 @@ namespace WebWikiForum.Controllers
             // Allowed statuses: Active, Graduated, Hiatus
             vtuber.Status = status;
             _context.Update(vtuber);
-            await _context.SaveChangesAsync();
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateException ex)
+            {
+                _logger.LogError(ex, "Database error while changing VTuber {VtuberId} status", id);
+                TempData["ErrorMessage"] = "Không thể cập nhật trạng thái VTuber do lỗi cơ sở dữ liệu.";
+            }
 
             return RedirectToAction(nameof(Dashboard));
         }
@@ -200,7 +238,15 @@ namespace WebWikiForum.Controllers
             // Allowed statuses: Active, Defunct
             agency.Status = status;
             _context.Update(agency);
-            await _context.SaveChangesAsync();
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateException ex)
+            {
+                _logger.LogError(ex, "Database error while changing agency {AgencyId} status", id);
+                TempData["ErrorMessage"] = "Không thể cập nhật trạng thái agency do lỗi cơ sở dữ liệu.";
+            }
 
             return RedirectToAction(nameof(Dashboard));
         }
@@ -230,6 +276,11 @@ namespace WebWikiForum.Controllers
                 _context.Vtubers.Remove(vtuber);
                 await _context.SaveChangesAsync();
                 TempData["SuccessMessage"] = $"VTuber '{vtuber.Name}' deleted.";
+            }
+            catch (DbUpdateException ex)
+            {
+                _logger.LogError(ex, "Database error while deleting VTuber {VtuberId}", id);
+                TempData["ErrorMessage"] = "Không thể xóa VTuber do lỗi cơ sở dữ liệu.";
             }
             catch (Exception ex)
             {
@@ -360,7 +411,15 @@ namespace WebWikiForum.Controllers
             if (unread.Any())
             {
                 unread.ForEach(m => m.IsRead = true);
-                await _context.SaveChangesAsync();
+                try
+                {
+                    await _context.SaveChangesAsync();
+                }
+                catch (DbUpdateException ex)
+                {
+                    _logger.LogError(ex, "Database error while marking chat messages read for session {SessionId}", sessionId);
+                    TempData["ErrorMessage"] = "Không thể cập nhật trạng thái tin nhắn đã đọc.";
+                }
             }
 
             ViewBag.SessionId = sessionId;
@@ -393,7 +452,15 @@ namespace WebWikiForum.Controllers
                 CreatedAt = DateTime.UtcNow,
                 IsRead    = true
             });
-            await _context.SaveChangesAsync();
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateException ex)
+            {
+                _logger.LogError(ex, "Database error while saving admin reply for session {SessionId}", req.SessionId);
+                return StatusCode(500, new { success = false, message = "Không thể lưu tin nhắn do lỗi cơ sở dữ liệu." });
+            }
             return Ok(new { success = true });
         }
 
@@ -407,7 +474,15 @@ namespace WebWikiForum.Controllers
             if (messages.Any())
             {
                 _context.ChatMessages.RemoveRange(messages);
-                await _context.SaveChangesAsync();
+                try
+                {
+                    await _context.SaveChangesAsync();
+                }
+                catch (DbUpdateException ex)
+                {
+                    _logger.LogError(ex, "Database error while deleting chat session {SessionId}", sessionId);
+                    return StatusCode(500, new { success = false, message = "Không thể xóa phiên chat do lỗi cơ sở dữ liệu." });
+                }
             }
 
             return Json(new { success = true });
@@ -433,7 +508,15 @@ namespace WebWikiForum.Controllers
             if (messages.Any())
             {
                 _context.ChatMessages.RemoveRange(messages);
-                await _context.SaveChangesAsync();
+                try
+                {
+                    await _context.SaveChangesAsync();
+                }
+                catch (DbUpdateException ex)
+                {
+                    _logger.LogError(ex, "Database error while deleting chat history for user {UserId}", userId);
+                    return StatusCode(500, new { success = false, message = "Không thể xóa lịch sử chat do lỗi cơ sở dữ liệu." });
+                }
             }
 
             return Json(new { success = true });

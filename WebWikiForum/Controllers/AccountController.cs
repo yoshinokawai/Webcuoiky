@@ -69,7 +69,7 @@ namespace WebWikiForum.Controllers
 
             // Tìm người dùng trong cơ sở dữ liệu
             var user = await _context.Users
-                .FirstOrDefaultAsync(u => u.Username == model.Username || u.Email == model.Username);
+                .FirstOrDefaultAsync(u => u.Username.ToLower() == model.Username.ToLower() || u.Email.ToLower() == model.Username.ToLower());
 
             if (user == null || !VerifyPassword(model.Password, user.PasswordHash))
             {
@@ -133,7 +133,7 @@ namespace WebWikiForum.Controllers
 
             // Kiểm tra xem tên đăng nhập đã tồn tại chưa
             var existingUser = await _context.Users
-                .FirstOrDefaultAsync(u => u.Username == model.Username);
+                .FirstOrDefaultAsync(u => u.Username.ToLower() == model.Username.ToLower());
             if (existingUser != null)
             {
                 ModelState.AddModelError("Username", "This username is already taken.");
@@ -142,7 +142,7 @@ namespace WebWikiForum.Controllers
 
             // Kiểm tra xem email đã tồn tại chưa
             var existingEmail = await _context.Users
-                .FirstOrDefaultAsync(u => u.Email == model.Email);
+                .FirstOrDefaultAsync(u => u.Email.ToLower() == model.Email.ToLower());
             if (existingEmail != null)
             {
                 ModelState.AddModelError("Email", "An account with this email already exists.");
@@ -253,7 +253,7 @@ namespace WebWikiForum.Controllers
         public async Task<IActionResult> ForgotPassword(string identifier)
         {
             var user = await _context.Users
-                .FirstOrDefaultAsync(u => u.Email == identifier || u.Username == identifier);
+                .FirstOrDefaultAsync(u => u.Email.ToLower() == identifier.ToLower() || u.Username.ToLower() == identifier.ToLower());
 
             if (user == null)
             {
@@ -431,7 +431,7 @@ namespace WebWikiForum.Controllers
         public async Task<IActionResult> Member(string username)
         {
             var user = await _context.Users
-                .FirstOrDefaultAsync(u => u.Username == username);
+                .FirstOrDefaultAsync(u => u.Username.ToLower() == username.ToLower());
 
             if (user == null)
             {

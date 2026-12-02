@@ -66,7 +66,7 @@
 | Thành phần | Công nghệ |
 |---|---|
 | **Framework** | ASP.NET Core MVC (.NET 10) |
-| **Database** | Microsoft SQL Server (Hosted on Somee.com) |
+| **Database** | PostgreSQL |
 | **ORM / Migration** | EF Core Code-First Migrations |
 | **Lưu trữ ảnh** | Cloudinary (CDN) |
 | **Xác thực** | Cookie Authentication (Identity-style) |
@@ -126,7 +126,7 @@ Webcuoiky/
 
 ### Yêu cầu hệ thống
 - [.NET 10 SDK](https://dotnet.microsoft.com/download)
-- SQL Server (LocalDB hoặc full)
+- PostgreSQL
 - Tài khoản [Cloudinary](https://cloudinary.com/) (miễn phí)
 
 ### Các bước cài đặt
@@ -137,36 +137,39 @@ git clone <repository-url>
 cd Webcuoiky
 ```
 
-**2. Cấu hình `appsettings.json`**
+**2. Tạo database PostgreSQL**
 
-Chỉnh sửa file `WebWikiForum/appsettings.json`:
+Kết nối tới PostgreSQL trên `localhost:5432` và tạo database:
+
+```sql
+CREATE DATABASE webwikiforum ENCODING 'UTF8';
+```
+
+**3. Cấu hình `WebWikiForum/appsettings.Development.json`**
+
+Tạo file cấu hình Development (không commit mật khẩu) và thay thông tin đăng nhập bằng cấu hình PostgreSQL của bạn:
 ```json
 {
   "ConnectionStrings": {
-    "DefaultConnection": "Server=.;Database=VTWikiDB;Trusted_Connection=True;"
+    "DefaultConnection": "Host=localhost;Port=5432;Database=webwikiforum;Username=postgres;Password=your-password"
   },
-  "Cloudinary": {
-    "CloudName": "your_cloud_name",
-    "ApiKey": "your_api_key",
-    "ApiSecret": "your_api_secret"
-  }
+  "AdminSeed": [
+    { "Username": "admin", "Email": "admin@wiki.com", "Password": "change-this-password" }
+  ]
 }
 ```
 
-**3. Chạy database migration**
-```bash
-cd WebWikiForum
-dotnet ef database update
-```
+File này đã được `.gitignore` loại trừ. Thay thông tin đăng nhập bằng cấu hình của bạn. Cấu hình thêm Cloudinary trong phần `Cloudinary` nếu sử dụng upload ảnh. Khi khởi động, ứng dụng tự áp dụng migration bằng `Database.Migrate()`.
 
 **4. Khởi chạy ứng dụng**
 ```bash
+cd WebWikiForum
 dotnet run
 ```
 
  Truy cập: `https://localhost:5001` (hoặc port được cấu hình trong `launchSettings.json`)
 
-> **Lưu ý:** Để đảm bảo tính toàn vẹn của dữ liệu thực tế, tính năng tự động seed dữ liệu mẫu đã được tắt. Vui lòng sử dụng tài khoản Admin để quản lý dữ liệu thông qua Dashboard.
+> **Lưu ý:** Ứng dụng seed 3 agency mẫu và tài khoản Admin khi khởi động lần đầu. Đổi mật khẩu mẫu trước khi sử dụng thực tế.
 
 ---
 ## 🗃️ Database Schema
